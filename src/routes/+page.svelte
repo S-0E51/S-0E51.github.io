@@ -1,256 +1,374 @@
 <script lang="ts">
 	import { asset } from '$app/paths';
+	import { onMount } from 'svelte';
 	import ProjectCard from '#lib/components/ProjectCard.svelte';
 	import {
 		additionalExperience,
 		education,
 		profile,
-		projects,
+		featuredProject,
+		supportingProjects,
 		technologyGroups,
 		training
 	} from '#lib/data/portfolio.js';
+
+	type Theme = 'dark' | 'light';
+
+	const navigation = [
+		{ id: 'projects', label: 'Work' },
+		{ id: 'resume', label: 'Resume' },
+		{ id: 'contact', label: 'Contact' }
+	] as const;
+
+	const contactLinks = [
+		{ label: 'Email', detail: profile.email, href: 'mailto:' + profile.email },
+		{ label: 'LinkedIn', detail: profile.name, href: profile.linkedinUrl },
+		{ label: 'GitHub', detail: 'Repositories', href: profile.githubUrl }
+	];
+
+	let currentSection = $state<string>('projects');
+	let theme = $state<Theme>('dark');
+	let themeReady = $state(false);
+	let siteHeader: HTMLElement;
+
+	function setTheme(nextTheme: Theme) {
+		theme = nextTheme;
+		document.documentElement.dataset.theme = nextTheme;
+		const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+		const color = themeColor?.dataset[nextTheme];
+		if (themeColor && color) themeColor.content = color;
+
+		try {
+			localStorage.setItem('portfolio-theme', nextTheme);
+		} catch {
+			// The selected colors still apply when browser storage is unavailable.
+		}
+	}
+
+	onMount(() => {
+		theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+		themeReady = true;
+
+		const sections = navigation
+			.map(({ id }) => document.getElementById(id))
+			.filter((section) => section !== null);
+		let frame = 0;
+
+		function updateCurrentSection() {
+			frame = 0;
+			const readingLine = siteHeader.getBoundingClientRect().height + 28;
+			const nearBottom =
+				window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+
+			currentSection = nearBottom
+				? 'contact'
+				: (sections.findLast((section) => section.getBoundingClientRect().top <= readingLine)?.id ??
+					'projects');
+		}
+
+		function scheduleUpdate() {
+			if (!frame) frame = requestAnimationFrame(updateCurrentSection);
+		}
+
+		const headerSize = new ResizeObserver(() => {
+			// Enlarged text can move the theme controls onto a second line.
+			document.documentElement.style.scrollPaddingBlockStart = `${siteHeader.offsetHeight + 18}px`;
+			scheduleUpdate();
+		});
+		headerSize.observe(siteHeader);
+		updateCurrentSection();
+		window.addEventListener('scroll', scheduleUpdate, { passive: true });
+		window.addEventListener('resize', scheduleUpdate);
+		window.addEventListener('hashchange', scheduleUpdate);
+		return () => {
+			headerSize.disconnect();
+			document.documentElement.style.removeProperty('scroll-padding-block-start');
+			window.removeEventListener('scroll', scheduleUpdate);
+			window.removeEventListener('resize', scheduleUpdate);
+			window.removeEventListener('hashchange', scheduleUpdate);
+			cancelAnimationFrame(frame);
+		};
+	});
 </script>
 
 <svelte:head>
 	<title>{profile.name}</title>
 	<meta
 		name="description"
-		content={`${profile.name}. ${profile.introduction} Explore selected projects and professional background.`}
+		content={`${profile.name}. Explore Sakatsu Reader, Unity editor tools, and the Right-to-Know senior capstone.`}
 	/>
-	<meta name="theme-color" content="#44362c" />
 </svelte:head>
 
-<a class="skip-link" href="#main">Skip to content</a>
+<a
+	class="not-focus:sr-only focus:fixed focus:inset-s-3 focus:top-2.5 focus:z-5 focus:border focus:border-control focus:bg-surface focus:px-3.5 focus:py-2"
+	href="#main">Skip to content</a
+>
 
-<header class="site-header">
-	<nav class="site-nav wrap" aria-label="Main navigation">
-		<a href="#main">Home</a>
-		<a href="#projects">Projects</a>
-		<a href="#technologies">Technologies</a>
-		<a href="#resume">Resume</a>
-		<a href="#about">About</a>
-		<a class="label-link" href="#contact">
-			<span class="link-label">Contact</span>
-		</a>
+<header
+	class="sticky top-0 z-3 flex min-h-[63px] flex-wrap items-center justify-between gap-x-[clamp(18px,3vw,48px)] gap-y-1 border-be border-rule bg-canvas px-gutter compact:min-h-[55px] compact:gap-x-[8px]"
+	bind:this={siteHeader}
+>
+	<nav aria-label="Main navigation">
+		<ul
+			class="flex flex-wrap list-none items-stretch gap-x-[clamp(8px,1.5vw,25px)] p-0 compact:gap-x-[6px]"
+		>
+			{#each navigation as link (link.id)}
+				<li>
+					<a
+						class="color-feedback flex min-h-[61px] min-w-[44px] items-center justify-center border-be-2 border-transparent px-1.25 text-action font-navigation text-muted no-underline hover:text-ink aria-[current=location]:border-accent aria-[current=location]:text-ink compact:min-h-[54px] compact:px-0 compact:text-[0.8125rem]"
+						href={'#' + link.id}
+						aria-current={currentSection === link.id ? 'location' : undefined}>{link.label}</a
+					>
+				</li>
+			{/each}
+		</ul>
 	</nav>
+
+	<div
+		class="invisible ms-auto flex rounded-lg border border-control data-[ready]:visible"
+		data-ready={themeReady || undefined}
+		role="group"
+		aria-label="Color theme"
+	>
+		<button
+			type="button"
+			class="theme-button rounded-s-[7px]"
+			aria-pressed={theme === 'dark'}
+			disabled={!themeReady}
+			onclick={() => setTheme('dark')}
+			aria-label="Dark mode"
+		>
+			<svg
+				class="size-4.5 fill-none stroke-current stroke-[1.65] [stroke-linecap:round] [stroke-linejoin:round]"
+				viewBox="0 0 24 24"
+				aria-hidden="true"
+				focusable="false"
+			>
+				<path d="M20.3 14a8.5 8.5 0 0 1-10.4-10.3A8.5 8.5 0 1 0 20.3 14Z" />
+			</svg>
+		</button>
+		<button
+			type="button"
+			class="theme-button rounded-e-[7px] border-s border-rule"
+			aria-pressed={theme === 'light'}
+			disabled={!themeReady}
+			onclick={() => setTheme('light')}
+			aria-label="Light mode"
+		>
+			<svg
+				class="size-4.5 fill-none stroke-current stroke-[1.65] [stroke-linecap:round] [stroke-linejoin:round]"
+				viewBox="0 0 24 24"
+				aria-hidden="true"
+				focusable="false"
+			>
+				<circle cx="12" cy="12" r="4" />
+				<path
+					d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+				/>
+			</svg>
+		</button>
+	</div>
 </header>
 
-<main id="main" tabindex="-1">
-	<section class="hero wrap" aria-labelledby="hero-title">
-		<div class="hero-copy">
-			<p class="eyebrow">
-				<span class="small-square" aria-hidden="true"></span>
-				Portfolio
+<main
+	id="main"
+	class="focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-accent"
+	tabindex="-1"
+>
+	<header class="profile-masthead px-gutter py-[clamp(16px,1.6vw,28px)] compact:py-3.5">
+		<a
+			href="#top"
+			class="grid w-fit max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-[clamp(14px,2vw,32px)] text-ink no-underline compact:gap-x-3"
+			aria-label={profile.name + ' — Back to top'}
+		>
+			<img
+				class="row-span-3 aspect-square w-[clamp(84px,7vw,114px)] rounded-lg border border-control object-cover compact:row-span-2 compact:w-[clamp(52px,16vw,80px)]"
+				src={asset('images/profile.jpg')}
+				alt=""
+				width="400"
+				height="400"
+				decoding="async"
+			/>
+			<h1 class="compact:text-profile-compact">{profile.name}</h1>
+			<p class="mt-1.25 text-credential font-emphasis text-accent compact:text-credential-compact">
+				B.S. in Computer Science · <span class="inline-block">Cybersecurity minor</span>
 			</p>
-			<div class="hero-identity">
-				<img
-					class="hero-photo"
-					src={asset('images/profile.jpg')}
-					alt=""
-					width="112"
-					height="112"
-					decoding="async"
-				/>
-				<h1 id="hero-title">{profile.name}</h1>
-			</div>
-			<p class="hero-introduction">{profile.introduction}</p>
-		</div>
-		<aside class="hero-summary" aria-labelledby="summary-title">
-			<p class="eyebrow">At a glance</p>
-			<h2 id="summary-title">{education[0].qualification}</h2>
-			<p class="summary-institution">{education[0].institution}</p>
-			<p class="summary-detail">{education[0].detail}</p>
-			<h3>Career interests</h3>
-			<ul class="hero-career-list">
-				{#each profile.careerInterests as interest (interest)}<li>{interest}</li>{/each}
-			</ul>
-		</aside>
-	</section>
-
-	<section id="projects" class="section wrap" aria-labelledby="projects-title">
-		<div class="section-heading">
-			<div>
-				<p class="eyebrow">01 / Selected work</p>
-				<h2 id="projects-title">Selected projects</h2>
-			</div>
-			<p class="section-note">
-				Desktop and full-stack development,<br />OCR, NLP, and AI integration.
+			<p
+				class="mt-1 max-w-[68ch] compact:col-span-full compact:mt-2.5 compact:text-[0.95rem] compact:leading-[1.4]"
+			>
+				{profile.currentWork}
 			</p>
-		</div>
-		<div class="project-grid">
-			{#each projects as project (project.slug)}<ProjectCard {project} />{/each}
-		</div>
-	</section>
+		</a>
+	</header>
 
-	<section id="technologies" class="technologies-section" aria-labelledby="technologies-title">
-		<div class="wrap">
-			<p class="eyebrow">02 / Technologies</p>
-			<h2 id="technologies-title">Technologies I've worked with</h2>
-			<div class="technology-groups">
-				{#each technologyGroups as group (group.id)}
-					<section class="technology-group" aria-labelledby={`${group.id}-title`}>
-						<h3 id={`${group.id}-title`}>{group.title}</h3>
-						<ul class="technology-list">
-							{#each group.items as item (item.name)}
-								<li>
-									<span>{item.name}</span>
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{/each}
-			</div>
-		</div>
-	</section>
-
-	<section id="resume" class="section wrap resume-grid" aria-labelledby="resume-title">
-		<div>
-			<p class="eyebrow">03 / Professional background</p>
-			<h2 id="resume-title">Education &<br />experience.</h2>
-			{#if profile.resumePath}
-				<a class="text-link label-link" href={asset(profile.resumePath)} download>
-					<span class="link-label">Download resume</span>
-				</a>
-			{/if}
-		</div>
-		<div class="resume-details">
-			<section class="background-section" aria-labelledby="education-title">
-				<h3 id="education-title">Education</h3>
-				<ul class="background-list">
-					{#each education as entry (entry.institution)}
-						<li>
-							<h4>{entry.qualification}</h4>
-							<p class="background-employer">{entry.institution}</p>
-							<p class="background-period">{entry.period}</p>
-							{#if entry.detail}<p class="background-description">{entry.detail}</p>{/if}
-							{#if entry.coursework?.length}
-								<section
-									class="coursework-section"
-									aria-label={`Relevant coursework at ${entry.institution}`}
-								>
-									<h5>Relevant coursework</h5>
-									<dl class="coursework-list">
-										{#each entry.coursework as group (group.area)}
-											<div>
-												<dt>{group.area}</dt>
-												<dd>{group.courses.join('; ')}</dd>
-											</div>
-										{/each}
-									</dl>
-								</section>
-							{/if}
-						</li>
+	<div class="@container/portfolio-content mx-gutter">
+		<section
+			id="projects"
+			class="mt-(--work-opening-gap) [border-block-start:4px_double_var(--control)]"
+			aria-labelledby="projects-title"
+		>
+			<h2
+				id="projects-title"
+				class="border-be border-rule py-2.5 text-panel-title font-heading tracking-[-0.02em]"
+			>
+				Selected work
+			</h2>
+			<div class="grid work-wide:grid-cols-[minmax(0,1fr)_minmax(17.5rem,0.42fr)]">
+				<ProjectCard project={featuredProject} />
+				<div
+					class="min-w-0 divide-y divide-rule border-bs border-rule work-wide:border-bs-0 work-wide:border-s work-wide:ps-[clamp(22px,2.9cqw,48px)]"
+				>
+					{#each supportingProjects as project (project.slug)}
+						<ProjectCard {project} />
 					{/each}
-				</ul>
-			</section>
-			<section class="background-section" aria-labelledby="training-title">
-				<h3 id="training-title">Additional training</h3>
-				<ul class="background-list training-list">
-					{#each training as entry (entry.title)}
-						<li>
-							<h4>
-								<a class="label-link" href={entry.sourceUrl} rel="external">
-									<span class="link-label">{entry.title}</span>
-								</a>
-							</h4>
-							<p class="background-employer">{entry.provider}</p>
-							<p class="background-period">{entry.date}</p>
-							<p class="background-description">{entry.description}</p>
-						</li>
-					{/each}
-				</ul>
-			</section>
-			<section class="background-section additional-experience" aria-labelledby="experience-title">
-				<h3 id="experience-title">Additional experience</h3>
-				<ul class="background-list">
-					{#each additionalExperience as entry (entry.role)}
-						<li>
-							<h4>{entry.role}</h4>
-							<p class="background-employer">{entry.employer}</p>
-							<p class="background-period">{entry.period}</p>
-							<p class="background-description">{entry.summary}</p>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		</div>
-	</section>
-
-	<section id="about" class="about-section" aria-labelledby="about-title">
-		<div class="wrap about-grid">
-			<div>
-				<p class="eyebrow">04 / About</p>
-				<h2 id="about-title">A quick about me</h2>
-			</div>
-			<div class="about-copy">
-				<p class="about-lead">Hello, I'm {profile.name}.</p>
-				{#each profile.about as paragraph (paragraph)}
-					<p>{paragraph}</p>
-				{/each}
-			</div>
-		</div>
-	</section>
-
-	<div class="contact-backdrop">
-		<section id="contact" class="contact-section" aria-labelledby="contact-title">
-			<div class="wrap contact-content">
-				<div>
-					<p class="eyebrow">05 / Keep in touch</p>
-					<h2 id="contact-title">How to reach me</h2>
-					<p>
-						For professional opportunities,<br />get in touch by email or connect on LinkedIn.
-					</p>
 				</div>
-				<ul class="contact-links" aria-label="Contact options">
-					<li>
-						<span
-							class="contact-icon"
-							style={`--contact-icon: url('${asset('icons/envelope.svg')}')`}
-							aria-hidden="true"
-						></span>
-						<a class="label-link" href={`mailto:${profile.email}`} rel="external">
-							<span class="contact-value link-label">{profile.email}</span>
-						</a>
-					</li>
-					<li>
-						<span
-							class="contact-icon"
-							style={`--contact-icon: url('${asset('icons/linkedin.svg')}')`}
-							aria-hidden="true"
-						></span>
-						<a
-							class="label-link"
-							href={profile.linkedinUrl}
-							rel="external"
-							aria-label="View my LinkedIn profile"
-						>
-							<span class="contact-value link-label">View my profile</span>
-						</a>
-					</li>
-					<li>
-						<span
-							class="contact-icon"
-							style={`--contact-icon: url('${asset('icons/github.svg')}')`}
-							aria-hidden="true"
-						></span>
-						<a
-							class="label-link"
-							href={profile.githubUrl}
-							rel="external"
-							aria-label="Explore my GitHub repositories"
-						>
-							<span class="contact-value link-label">Explore my repositories</span>
-						</a>
-					</li>
-				</ul>
 			</div>
 		</section>
+
+		<section id="technologies" class="section-divider" aria-labelledby="technologies-title">
+			<h2 id="technologies-title" class="mb-[clamp(16px,2.3vw,30px)]">
+				Technologies I've worked with
+			</h2>
+			<div class="panel-grid small-phone:grid-cols-1 work-spread:grid-cols-3">
+				{#each technologyGroups as group (group.id)}
+					<div class="panel-cell last:col-span-full">
+						<h3 class="text-panel-title tracking-[-0.017em]">{group.title}</h3>
+						<p class="mt-2 max-w-[58ch] text-muted">
+							{group.items.map((item) => item.name).join(' · ')}
+						</p>
+					</div>
+				{/each}
+			</div>
+		</section>
+
+		<section id="resume" class="section-divider" aria-labelledby="resume-title">
+			<h2 id="resume-title" class="mb-[clamp(16px,2.3vw,30px)]">Resume</h2>
+			<div class="panel-grid compact:grid-cols-1">
+				<section class="panel-cell" aria-labelledby="education-title">
+					<h3 id="education-title" class="text-panel-title tracking-[-0.017em]">Education</h3>
+					<ul class="mt-3.75 grid list-none gap-3.25 p-0">
+						{#each education as entry (entry.institution)}
+							<li class="resume-row">
+								<div class="max-w-[65ch]">
+									<h4>{entry.qualification}</h4>
+									<p>{entry.institution}</p>
+									{#if entry.detail}<p class="supporting-copy">{entry.detail}</p>{/if}
+									{#if entry.coursework?.length}
+										<details class="text-disclosure">
+											<summary>Relevant coursework</summary>
+											<dl class="details-list">
+												{#each entry.coursework as group (group.area)}
+													<div>
+														<dt>{group.area}</dt>
+														<dd>{group.courses.join(', ')}</dd>
+													</div>
+												{/each}
+											</dl>
+										</details>
+									{/if}
+								</div>
+								<p class="text-meta text-muted tabular-nums">{entry.period}</p>
+							</li>
+						{/each}
+					</ul>
+				</section>
+				<section class="panel-cell" aria-labelledby="experience-title">
+					<h3 id="experience-title" class="text-panel-title tracking-[-0.017em]">
+						Work experience
+					</h3>
+					<ul class="mt-3.75 grid list-none gap-3.25 p-0">
+						{#each additionalExperience as entry (entry.role)}
+							<li class="resume-row">
+								<div class="max-w-[65ch]">
+									<h4>{entry.role}</h4>
+									<p>{entry.employer}</p>
+									<p class="supporting-copy">{entry.summary}</p>
+								</div>
+								<p class="text-meta text-muted tabular-nums">{entry.period}</p>
+							</li>
+						{/each}
+					</ul>
+				</section>
+				<section class="panel-cell" aria-labelledby="training-title">
+					<h3 id="training-title" class="text-panel-title tracking-[-0.017em]">
+						Additional training
+					</h3>
+					<ul class="mt-3.75 grid list-none gap-3.25 p-0">
+						{#each training as entry (entry.title)}
+							<li class="resume-row">
+								<div class="max-w-[65ch]">
+									<h4>
+										<a href={entry.sourceUrl} rel="external">{entry.title}</a>
+									</h4>
+									<p>{entry.provider}</p>
+									<p class="supporting-copy">{entry.description}</p>
+								</div>
+								<p class="text-meta text-muted tabular-nums">{entry.date}</p>
+							</li>
+						{/each}
+					</ul>
+				</section>
+				<section class="panel-cell" aria-labelledby="interests-title">
+					<h3 id="interests-title" class="text-panel-title tracking-[-0.017em]">
+						Career interests
+					</h3>
+					<ul class="mt-3.75 grid list-none gap-1.5 p-0 text-muted">
+						{#each profile.careerInterests as interest (interest)}
+							<li
+								class="flex items-center gap-2 before:h-1 before:basis-1 before:shrink-0 before:bg-accent"
+							>
+								{interest}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			</div>
+			<div class="mt-3.25 flex flex-wrap gap-x-5 gap-y-1.75">
+				<a class="inline-action" href="#projects">Back to selected work</a>
+				<a class="inline-action" href="#about">About me</a>
+				{#if profile.resumePath}
+					<a class="inline-action" href={asset(profile.resumePath)} download>Download resume</a>
+				{/if}
+			</div>
+		</section>
+
+		<section id="contact" class="section-divider" aria-labelledby="contact-title">
+			<h2 id="contact-title" class="mb-[clamp(16px,2.3vw,30px)]">About &amp; contact</h2>
+			<div
+				class="grid gap-5.75 work-wide:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] work-wide:items-start work-wide:gap-[clamp(24px,4cqw,69px)]"
+			>
+				<ul
+					class="list-none p-0 work-wide:col-start-2 work-wide:row-start-1"
+					aria-label="Contact options"
+				>
+					{#each contactLinks as link (link.label)}
+						<li class="last:[&>a]:border-be">
+							<a
+								class="color-feedback grid min-h-12.25 grid-cols-[auto_minmax(0,1fr)] text-end no-underline items-center gap-2.5 border-bs border-rule px-2.75 py-1.75 hover:bg-surface"
+								href={link.href}
+								rel="external"
+							>
+								<strong>{link.label}</strong>
+								<span class="wrap-anywhere text-muted underline">{link.detail}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+				<div
+					id="about"
+					class="grid max-w-[64ch] gap-2.75 work-wide:col-start-1 work-wide:row-start-1"
+				>
+					<h3 class="sr-only">About me</h3>
+					{#each profile.about as paragraph (paragraph)}<p>{paragraph}</p>{/each}
+				</div>
+			</div>
+		</section>
+
+		<footer
+			class="mt-[clamp(36px,5vw,71px)] flex flex-wrap items-center justify-between gap-2.5 border-bs border-rule pt-2.5 pb-4.5 text-caption text-muted"
+		>
+			<span>{profile.name}</span>
+			<a class="inline-action" href="#top">Back to top</a>
+		</footer>
 	</div>
 </main>
-
-<footer class="site-footer wrap">
-	<span>{profile.name} / Portfolio</span>
-	<a class="label-link" href="#main">
-		<span class="link-label">Back to top</span>
-	</a>
-</footer>
